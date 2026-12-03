@@ -1,0 +1,26 @@
+# Porteiro: roda em TODO PR para a main, sem filtro de pasta.
+# É este teste que a proteção da main exige ("Porteiro / testes").
+# Os testes pesados (disaster-qa, mobile-pilot) continuam nos workflows deles.
+name: Porteiro
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxe do JavaScript
+        run: for f in js/*.js; do node --check "$f"; done
+      - name: Login e recuperação de senha
+        run: node tests/auth.test.mjs
+      - name: Backup e restauração
+        run: node tests/backup.test.mjs
