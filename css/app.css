@@ -1279,3 +1279,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
   #conecta #home-hero.hero.hero-yespark-wide p{font-size:9px !important;}
   #conecta #home-hero.hero-yespark-wide h1{font-size:17px !important;}
 }
+/* Restauracao seletiva do backup */
+.backup-review{margin:12px 0 21px;display:flex;flex-direction:column;gap:12px}
+.backup-review-group{border:1px solid #dfe7e1;border-radius:12px;padding:10px 12px;margin:0;display:flex;flex-direction:column;gap:2px}
+.backup-review-group legend{font-size:13px;font-weight:700;padding:0 6px;display:flex;align-items:center;gap:8px}
+.backup-review-row{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.4;min-height:44px;padding:10px 0;border-top:1px solid #eef2ef;overflow-wrap:anywhere}
+.backup-review input[type=checkbox]{width:20px;height:20px;flex:0 0 20px;margin:0}
+
+.backup-review[hidden],.backup-review button[hidden]{display:none!important}

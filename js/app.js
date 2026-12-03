@@ -308,7 +308,7 @@ modal('<div class="modal-head"><div><h3>Acesso administrativo</h3><p class="hint
 async function initCloud(){
  if(!LIVE){db=getPreview();render();return;}
  try{
-  await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.js');
+  await loadScript('./js/vendor/supabase-js-2.57.0.umd.js');
   if(!window.supabase?.createClient)throw Error('Biblioteca indisponível.');
   client=window.supabase.createClient(code.supabaseUrl.replace(/\/$/,''),code.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
   const {data}=await client.auth.getSession();if(data.session)await verifyAdmin(data.session);
