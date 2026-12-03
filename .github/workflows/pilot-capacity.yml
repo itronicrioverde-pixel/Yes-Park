@@ -1,0 +1,58 @@
+name: Yes Park - capacidade final piloto
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tests/pilot-capacity.mjs','.github/workflows/pilot-capacity.yml']
+permissions:
+  contents: read
+concurrency:
+  group: yespark-pilot-capacity
+  cancel-in-progress: true
+jobs:
+  entrance:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Production read-only synchronized entrances
+        run: node tests/pilot-capacity.mjs burst
+  sustained:
+    needs: entrance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Production 50 then 100 then 200 visitors for 5/10/30 minutes
+        run: node tests/pilot-capacity.mjs soak
+  reserve:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - name: Start local isolated database
+        run: |
+          supabase init
+          supabase migration new replay_schema
+          cp recovery/schema-replay.sql "$(find supabase/migrations -name '*_replay_schema.sql' -print -quit)"
+          supabase start -x realtime,imgproxy,studio,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: Isolated 300 and 500 visitors
+        run: |
+          npm install --no-save --no-package-lock @supabase/supabase-js@2.57.0
+          supabase status -o env > /tmp/qa-local.env
+          set -a
+          source /tmp/qa-local.env
+          set +a
+          node tests/pilot-capacity.mjs isolated
+      - if: always()
+        run: supabase stop --no-backup
