@@ -76,7 +76,7 @@ function mount(ctx){
   if(!allowed()){visit=null;return}
   sample();if(document.hidden)return;
   if(visit&&Date.now()-visit.start>=4*3600000){void flush(true);return}
-  if(Date.now()-activity<=90000&&visit)void flush();
+  if(visit&&(Date.now()-activity<=90000||visit.ms>=1000||visit.pending||Object.keys(visit.events).length||Object.keys(visit.listings).length))void flush();
  },60000);
  const content=panel.querySelector('[data-metrics-content]'),period=panel.querySelector('[data-metrics-period]'),status=panel.querySelector('[data-metrics-status]');
  const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
