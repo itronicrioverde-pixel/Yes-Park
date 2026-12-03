@@ -71,4 +71,74 @@ await test('review only restores explicit keys, including with more than 300 rec
  const result=selectRows({...data,listings:rows},data,new Set(['listings:0','listings:449']));
  assert.deepEqual(result.tables.listings.map(r=>r.id),['0','449']);
 });
+
+function mockPanel(){
+ class Element {
+  constructor(tag){this.tagName=tag;this.children=[];this.attrs={};this.listeners={};this.checked=false;this.disabled=false;this.hidden=false;this.value='';this.textContent=''}
+  appendChild(child){this.children.push(child);child.parent=this;return child}
+  append(...args){for(const arg of args)if(arg instanceof Element)this.appendChild(arg);else this.textContent+=String(arg)}
+  insertBefore(child,before){const at=this.children.indexOf(before);assert(at>=0);this.children.splice(at,0,child);child.parent=this;return child}
+  after(child){this.parent.insertBefore(child,this.parent.children[this.parent.children.indexOf(this)+1]||null)}
+  setAttribute(k,v){this.attrs[k]=v}
+  getAttribute(k){return this.attrs[k]??null}
+  addEventListener(n,fn){this.listeners[n]=fn}
+  async fire(n='click'){return this.listeners[n]?.({currentTarget:this})}
+  set innerHTML(v){assert.equal(v,'');this.children=[]}
+  replaceChildren(...args){this.children=[];args.forEach(c=>this.appendChild(c))}
+  querySelectorAll(s){const matches=e=>s==='button'?e.tagName==='button':s==='input'?e.tagName==='input':s==='input[type=file]'?e.tagName==='input'&&e.type==='file':s.startsWith('[')&&s.endsWith(']')?Object.hasOwn(e.attrs,s.slice(1,-1)):false;return this.children.flatMap(c=>[...(matches(c)?[c]:[]),...c.querySelectorAll(s)])}
+  querySelector(s){return this.querySelectorAll(s)[0]||null}
+ }
+ const panel=new Element('div'),add=(tag,attr)=>{const x=new Element(tag);x.setAttribute(attr,'');panel.appendChild(x);return x};
+ const input=new Element('input');input.type='file';input.files=[];panel.appendChild(input);
+ const reviewButton=add('button','data-backup-restore');add('button','data-backup-verify');add('button','data-backup-export');
+ const status=add('p','data-backup-status'),review=add('div','data-backup-review');
+ add('button','data-auto-backup-list');add('div','data-auto-backup-listing');
+ return {panel,input,reviewButton,status,review,document:{getElementById:id=>id==='yespark-backup-panel'?panel:null,createElement:tag=>new Element(tag)}};
+}
+async function withPanel({snapshot,archiveBytes},test){
+ const p=mockPanel(),orig={document:globalThis.document,confirm:globalThis.confirm,prompt:globalThis.prompt};
+ globalThis.document=p.document;globalThis.confirm=()=>true;globalThis.prompt=()=>'RESTAURAR';
+ const calls=[],uploads=[];let live=snapshot,onRestore=0;
+ const client={rpc:async(name,body)=>{
+  calls.push({name,body});
+  if(name==='yespark_export_backup')return {data:live};
+  if(name==='yespark_restore_backup')return {data:Object.fromEntries(Object.entries(body.p_tables).map(([k,v])=>[k,{inserted:v.length,skipped:0}]))};
+  throw Error('unexpected RPC '+name)
+ },storage:{from:bucket=>({upload:async(name,blob,opts)=>{uploads.push({bucket,name,bytes:new Uint8Array(await blob.arrayBuffer()),opts});return {}},download:async()=>{throw Error('unexpected download')}})}};
+ try{
+  globalThis.YesparkBackup.mount({authorized:()=>true,client:()=>client,base:()=>origin,onRestore:async()=>{onRestore++}});
+  p.input.files=[new Blob([archiveBytes])];await p.reviewButton.fire();
+  await test({...p,calls,uploads,setLive:s=>{live=s},restored:()=>onRestore});
+ }finally{for(const [k,v] of Object.entries(orig))if(v===undefined)delete globalThis[k];else globalThis[k]=v}
+}
+await test('media-only restoration is possible and explicitly selected',async()=>{
+ await withPanel({snapshot:{tables:snap.tables,media:[]},archiveBytes:archive},async p=>{
+  const checkbox=p.review.querySelector('[data-backup-live-media]');assert(checkbox&&!checkbox.checked);
+  assert(p.review.querySelectorAll('[data-backup-row]').length===0);
+  const apply=p.review.querySelectorAll('button').find(b=>b.textContent==='Restaurar selecionados');assert(apply);
+  await apply.fire();assert.equal(p.uploads.length,0);
+  checkbox.checked=true;await apply.fire();
+  assert.equal(p.uploads.length,1);assert.equal(p.uploads[0].name,name);assert.deepEqual(p.uploads[0].bytes,img);assert.equal(p.uploads[0].opts.upsert,false);assert.equal(p.restored(),1);
+ });
+});
+await test('unseen restoration rows are never implicitly selected',async()=>{
+ const listings=Array.from({length:301},(_,i)=>L(String(i)));
+ const many=await buildArchive({tables:{...data,listings},media:[]},origin,async()=>{throw Error('unexpected media')});
+ await withPanel({snapshot:{tables:data,media:[]},archiveBytes:many},async p=>{
+  assert.equal(p.review.querySelectorAll('[data-backup-row]').length,300);
+  const more=p.review.querySelectorAll('button').find(b=>b.textContent.startsWith('Mostrar mais'));assert(more);await more.fire();
+  const rows=p.review.querySelectorAll('[data-backup-row]');assert.equal(rows.length,301);assert.equal(rows[300].checked,false);
+  const apply=p.review.querySelectorAll('button').find(b=>b.textContent==='Restaurar selecionados');await apply.fire();
+  const write=p.calls.find(c=>c.name==='yespark_restore_backup'&&c.body.p_apply);
+  assert.equal(write.body.p_tables.listings.length,300);assert(!write.body.p_tables.listings.some(r=>r.id==='300'));
+ });
+});
+await test('changed live catalog invalidates the reviewed plan',async()=>{
+ await withPanel({snapshot:{tables:data,media:[]},archiveBytes:archive},async p=>{
+  const apply=p.review.querySelectorAll('button').find(b=>b.textContent==='Restaurar selecionados');assert(apply);
+  p.setLive({tables:{...data,listings:[L('new')]},media:[]});
+  await apply.fire();assert.equal(p.uploads.length,0);assert(!p.calls.some(c=>c.name==='yespark_restore_backup'&&c.body.p_apply));assert(p.status.textContent.includes('mudou durante a revisão'));
+ });
+});
+
 console.log('Total: '+count+' passed');
