@@ -24,3 +24,6 @@ jobs:
         run: node tests/auth.test.mjs
       - name: Backup e restauração
         run: node tests/backup.test.mjs
+
+      - name: Gestão de acessos
+        run: node tests/metrics.test.mjs
