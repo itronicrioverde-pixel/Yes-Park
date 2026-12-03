@@ -1285,3 +1285,5 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .backup-review-group legend{font-size:13px;font-weight:700;padding:0 6px;display:flex;align-items:center;gap:8px}
 .backup-review-row{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.4;min-height:44px;padding:10px 0;border-top:1px solid #eef2ef;overflow-wrap:anywhere}
 .backup-review input[type=checkbox]{width:20px;height:20px;flex:0 0 20px;margin:0}
+
+.backup-review[hidden],.backup-review button[hidden]{display:none!important}

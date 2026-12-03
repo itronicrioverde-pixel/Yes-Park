@@ -24,7 +24,7 @@ await test('unsafe media path rejected',async()=>assert.rejects(buildArchive({ta
 await test('compressed archive rejected',async()=>{const zip=new JSZip();zip.file('manifest.json','a'.repeat(1000));zip.file('tables.json','b'.repeat(1000));const b=await zip.generateAsync({type:'uint8array',compression:'DEFLATE'});await assert.rejects(readArchive(new Blob([b]),origin))});
 await test('unexpected archive file rejected',async()=>{const zip=new JSZip();zip.file('manifest.json','{}');zip.file('tables.json','{}');zip.file('unexpected.txt','x');const b=await zip.generateAsync({type:'uint8array',compression:'STORE'});await assert.rejects(readArchive(new Blob([b]),origin))});
 await test('hash tampering rejected',async()=>{const zip=await JSZip.loadAsync(archive);zip.file('tables.json',JSON.stringify(data));const b=await zip.generateAsync({type:'uint8array',compression:'STORE'});await assert.rejects(readArchive(new Blob([b]),origin))});
-await test('app and backup syntax and HTML integration',async()=>{new Function(readFileSync('js/app.js','utf8'));new Function(readFileSync('js/backup.js','utf8'));const h=readFileSync('index.html','utf8');assert(h.includes('id="yespark-backup-panel"'));assert(h.includes('js/backup.js?v=20261203-restore2'));assert(h.indexOf('js/backup.js')<h.indexOf('js/app.js'))});
+await test('app and backup syntax and HTML integration',async()=>{new Function(readFileSync('js/app.js','utf8'));new Function(readFileSync('js/backup.js','utf8'));const h=readFileSync('index.html','utf8');assert(h.includes('id="yespark-backup-panel"'));assert(h.includes('js/backup.js?v=20261203-restore-auto3'));assert(h.indexOf('js/backup.js')<h.indexOf('js/app.js'));assert(h.includes('data-auto-backup-listing'));assert(readFileSync('js/backup.js','utf8').includes('yespark_auto_backup_status'))});
 const {missingRows,selectRows,referencedMedia,rowKey}=globalThis.YesparkBackup;
 const L=id=>({id,name:'Empresa '+id,kind:'empresa',category:'X',image_url:''});
 await test('restore lists only what is missing today',async()=>{
@@ -65,5 +65,10 @@ await test('Supabase library is served from the site, not from a CDN',async()=>{
  assert(!/cdn\.jsdelivr\.net/.test(app)&&!/cdn\.jsdelivr\.net/.test(rec));
  assert(app.includes("./js/vendor/supabase-js-2.57.0.umd.js")&&rec.includes('./js/vendor/supabase-js-2.57.0.umd.js'));
  assert(readFileSync('js/vendor/supabase-js-2.57.0.umd.js','utf8').length>100000);
+});
+await test('review only restores explicit keys, including with more than 300 records',async()=>{
+ const rows=Array.from({length:450},(_,i)=>L(String(i)));
+ const result=selectRows({...data,listings:rows},data,new Set(['listings:0','listings:449']));
+ assert.deepEqual(result.tables.listings.map(r=>r.id),['0','449']);
 });
 console.log('Total: '+count+' passed');

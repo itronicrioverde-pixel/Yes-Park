@@ -137,16 +137,19 @@ function mount(ctx){
  async function download(name){const {data,error}=await requireAdmin().storage.from('yespark-media').download(name);if(error||!data)fail('Nao foi possivel baixar '+name);return bytes(await data.arrayBuffer())}
  const count=t=>TABLES.reduce((n,k)=>n+t[k].length,0);
  const summary=r=>Object.values(r).reduce((a,v)=>({inserted:a.inserted+v.inserted,skipped:a.skipped+v.skipped}),{inserted:0,skipped:0});
- async function missingMedia(archive,live){
- const existing=new Map(live.media.map(x=>[x.name,x])),missing=[];
- for(const x of archive.manifest.media){if(existing.has(x.name)){if(await hash(await download(x.name))!==x.sha256)fail('Imagem existente diferente: '+x.name+'. Nenhum arquivo sera substituido.')}else missing.push(x)}
- return missing;
+ function missingMedia(archive,live,needed){
+ const existing=new Set(live.media.map(x=>x.name));
+ return archive.manifest.media.filter(x=>needed.has(x.name)&&!existing.has(x.name));
+ }
+ async function checkSelectedMedia(archive,live,needed){
+ const existing=new Set(live.media.map(x=>x.name));
+ for(const x of archive.manifest.media)if(needed.has(x.name)&&existing.has(x.name)&&await hash(await download(x.name))!==x.sha256)fail('Imagem de registro selecionado já existe com conteúdo diferente: '+x.name+'. Nenhum arquivo será substituído.');
  }
  function clearReview(){review.innerHTML='';review.hidden=true}
  input.addEventListener('change',()=>{pending=null;clearReview()});
- function renderReview(missing){
+ function renderReview(missing,liveMedia){
  clearReview();
- if(!count(missing))return;
+ if(!count(missing)&&!liveMedia.length)return;
  const intro=document.createElement('p');intro.className='hint';
  intro.textContent='Estes registros estão no backup, mas não existem hoje no site. Desmarque o que foi apagado de propósito, para não voltar.';
  review.appendChild(intro);
@@ -157,21 +160,29 @@ function mount(ctx){
  all.type='checkbox';all.checked=!OFF_BY_DEFAULT.has(t);all.setAttribute('data-backup-all',t);
  legend.append(all,' '+LABELS[t]+' ('+rows.length+')');group.appendChild(legend);
  if(OFF_BY_DEFAULT.has(t)){const w=document.createElement('p');w.className='helper';w.textContent='Começam desmarcadas: avaliações apagadas na moderação voltariam ao site. Marque só as que sumiram por engano.';group.appendChild(w)}
- rows.slice(0,MAX_LIST).forEach(r=>{const label=document.createElement('label'),c=document.createElement('input');label.className='backup-review-row';c.type='checkbox';c.checked=all.checked;c.setAttribute('data-backup-row',t+':'+rowKey(t,r));label.append(c,' '+rowText(t,r));group.appendChild(label)});
- if(rows.length>MAX_LIST){const more=document.createElement('p');more.className='helper';more.textContent='Mais '+(rows.length-MAX_LIST)+' registros seguem a caixa do grupo.';group.appendChild(more)}
+ let shown=0;
+ const more=document.createElement('button');more.type='button';more.className='btn outline';
+ function showNext(initial=false){
+ const end=Math.min(shown+MAX_LIST,rows.length);
+ for(const r of rows.slice(shown,end)){const label=document.createElement('label'),c=document.createElement('input');label.className='backup-review-row';c.type='checkbox';c.checked=initial&&all.checked;c.setAttribute('data-backup-row',t+':'+rowKey(t,r));label.append(c,' '+rowText(t,r));group.insertBefore(label,more)}
+ shown=end;more.hidden=shown>=rows.length;more.textContent='Mostrar mais '+Math.min(MAX_LIST,rows.length-shown)+' ('+shown+'/'+rows.length+')';
+ if(!initial)all.checked=false;
+ }
+ group.appendChild(more);showNext(true);
+ more.addEventListener('click',()=>showNext(false));
+ all.title='Marcar somente os registros exibidos';
  all.addEventListener('change',()=>group.querySelectorAll('[data-backup-row]').forEach(c=>{c.checked=all.checked}));
  review.appendChild(group);
  }
+ if(liveMedia.length){const label=document.createElement('label'),check=document.createElement('input');label.className='backup-review-row';check.type='checkbox';check.checked=false;check.setAttribute('data-backup-live-media','');label.append(check,' Recuperar '+liveMedia.length+' imagens ausentes de cadastros que já existem');review.appendChild(label)}
  const apply=document.createElement('button');apply.type='button';apply.className='btn primary';apply.textContent='Restaurar selecionados';
  apply.addEventListener('click',()=>run('apply'));review.appendChild(apply);review.hidden=false;
  }
- function chosenKeys(missing){
- const checked=new Set(Array.from(review.querySelectorAll('[data-backup-row]')).filter(c=>c.checked).map(c=>c.getAttribute('data-backup-row')));
- for(const t of TABLES){const all=review.querySelector('[data-backup-all="'+t+'"]');if(all?.checked)missing[t].slice(MAX_LIST).forEach(r=>checked.add(t+':'+rowKey(t,r)))}
- return checked;
+ function chosenKeys(){
+ return new Set(Array.from(review.querySelectorAll('[data-backup-row]')).filter(c=>c.checked).map(c=>c.getAttribute('data-backup-row')));
  }
  async function run(action){
- if(busy)return;setBusy(true);let uploaded=0;
+ if(busy||autoBusy)return;setBusy(true);let uploaded=0;
  try{
  requireAdmin();const base=ctx.base();
  if(action==='export'){
@@ -191,19 +202,22 @@ function mount(ctx){
  say('Verificando estrutura e integridade SHA-256...');
  const archive=await readArchive(file,base),live=await snapshot();
  say('Comparando com o que existe hoje...');
- const missing=missingRows(archive.tables,live.tables),media=await missingMedia(archive,live);
- pending={file,archive};if(action==='review')renderReview(missing);else clearReview();
+ const missing=missingRows(archive.tables,live.tables),media=missingMedia(archive,live,referencedMedia(live.tables,base));
+ pending=action==='review'?{file,archive,live}:null;if(action==='review')renderReview(missing,media);else clearReview();
  const total=count(missing);
- if(!total&&!media.length){say('Backup válido. Nada a restaurar: tudo o que está no backup já existe no site.');return}
- say('Backup válido. '+total+' registros do backup não existem hoje e '+media.length+' imagens estão faltando. '+(action==='review'?'Revise a lista abaixo e clique em "Restaurar selecionados".':'Clique em "Revisar e restaurar" para escolher o que volta.'));
+ if(!total&&!media.length){say('Backup válido. Nenhum registro ou imagem vinculada a cadastro atual precisa ser restaurado.');return}
+ say('Backup válido. '+total+' registros do backup não existem hoje e '+media.length+ ' imagens de cadastros atuais estão faltando. '+(action==='review'?'Revise a lista abaixo e clique em "Restaurar selecionados".':'Clique em "Revisar e restaurar" para escolher o que volta.'));
  return;
  }
  if(!pending||pending.file!==file)fail('Clique em "Revisar e restaurar" de novo antes de restaurar.');
  const archive=pending.archive,live=await snapshot();
- const missing=missingRows(archive.tables,live.tables),{tables,dropped}=selectRows(missing,live.tables,chosenKeys(missing));
- const needed=new Set([...referencedMedia(tables,base),...referencedMedia(live.tables,base)]);
- const allMedia=await missingMedia(archive,live),media=allMedia.filter(x=>needed.has(x.name));
- if(!count(tables)&&!media.length){say('Nenhum registro marcado para restaurar.');return}
+ if(JSON.stringify(live)!==JSON.stringify(pending.live)){pending=null;clearReview();fail('O catálogo mudou durante a revisão. Confira a lista novamente antes de restaurar.')}
+ const missing=missingRows(archive.tables,live.tables),{tables,dropped}=selectRows(missing,live.tables,chosenKeys());
+ const selected=referencedMedia(tables,base),needed=new Set(selected);
+ if(review.querySelector('[data-backup-live-media]')?.checked)for(const name of referencedMedia(live.tables,base))needed.add(name);
+ await checkSelectedMedia(archive,live,selected);
+ const media=missingMedia(archive,live,needed);
+ if(!count(tables)&&!media.length){say('Nenhum registro ou imagem marcado para restaurar.');return}
  const plan=summary(await rpc('yespark_restore_backup',{p_tables:tables,p_apply:false}));
  const left=dropped.ads+dropped.reviews+dropped.banners;
  const note=left?' '+left+' itens ligados a empresas desmarcadas ficarão de fora.':'';
@@ -222,6 +236,46 @@ function mount(ctx){
  }catch(e){say((e?.message||'Operacao indisponivel.')+(uploaded?' '+uploaded+' imagens foram recuperadas antes da falha; repetir e seguro.':''));}
  finally{setBusy(false)}
  }
+ const autoList=panel.querySelector('[data-auto-backup-listing]'),autoButton=panel.querySelector('[data-auto-backup-list]');
+ let autoBusy=false;
+ const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
+ const statusNames={ready:'Concluído',queued:'Na fila',running:'Em execução',failed:'Falhou'};
+ const showAuto=t=>{if(autoList)autoList.textContent=t};
+ async function fetchAuto(){
+  if(autoBusy||busy||!autoList)return;autoBusy=true;autoButton.disabled=true;
+  showAuto('Consultando cópias privadas...');
+  try{
+   const jobs=await rpc('yespark_auto_backup_status');
+   requireAdmin();if(!Array.isArray(jobs))fail('Resposta de backup inválida.');
+   autoList.replaceChildren();
+   if(!jobs.length){showAuto('Ainda não há cópias automáticas.');return}
+   for(const j of jobs){
+    const row=document.createElement('div');row.className='admin-row';
+    const line=document.createElement('p'),date=new Date(j.completed_at||j.created_at);
+    line.textContent=(Number.isNaN(date.getTime())?'Data indisponível':date.toLocaleString('pt-BR'))+' — '+(statusNames[j.status]||'Indisponível')+(j.status==='ready'?' · '+Number(j.media_count||0)+' imagens':'');
+    row.appendChild(line);
+    if(j.status==='ready'&&uuid(j.id)){
+     const button=document.createElement('button');button.type='button';button.className='btn outline';button.textContent='Baixar ZIP';
+     button.addEventListener('click',async()=>{
+      if(busy||autoBusy)return;autoBusy=true;button.disabled=true;autoButton.disabled=true;
+      try{
+       const {data,error}=await requireAdmin().storage.from('yespark-backups').download(j.id+'.zip');
+       if(error||!data)fail('Não foi possível baixar a cópia.');
+       await readArchive(data,ctx.base());requireAdmin();
+       const url=URL.createObjectURL(data),a=document.createElement('a');
+       a.href=url;a.download='yespark-auto-'+date.toISOString().slice(0,19).replace(/:/g,'-')+'.zip';
+       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+       say('Cópia automática baixada e validada. Guarde-a fora do Supabase.');
+      }catch(e){say(e?.message||'Falha ao baixar cópia.')}
+      finally{autoBusy=false;button.disabled=false;autoButton.disabled=false}
+     });row.appendChild(button);
+    }
+    autoList.appendChild(row);
+   }
+  }catch(e){showAuto(e?.message||'Não foi possível consultar os backups.')}
+  finally{autoBusy=false;autoButton.disabled=false}
+ }
+ if(autoButton&&autoList)autoButton.addEventListener('click',fetchAuto);
  panel.querySelector('[data-backup-export]').addEventListener('click',()=>run('export'));
  panel.querySelector('[data-backup-verify]').addEventListener('click',()=>run('verify'));
  panel.querySelector('[data-backup-restore]').addEventListener('click',()=>run('review'));
