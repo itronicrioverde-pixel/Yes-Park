@@ -105,7 +105,7 @@ function mount(ctx){
  return missing;
  }
  async function run(action){
- if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);input.disabled=true;let uploaded=0;
+ if(busy||autoBusy)return;busy=true;buttons.forEach(b=>b.disabled=true);input.disabled=true;let uploaded=0;
  try{
  requireAdmin();const base=ctx.base();
  if(action==='export'){
@@ -140,6 +140,46 @@ function mount(ctx){
  }catch(e){say((e?.message||'Operacao indisponivel.')+(uploaded?' '+uploaded+' imagens foram recuperadas antes da falha; repetir e seguro.':''));}
  finally{busy=false;buttons.forEach(b=>b.disabled=false);input.disabled=false}
  }
+ const autoList=panel.querySelector('[data-auto-backup-listing]'),autoButton=panel.querySelector('[data-auto-backup-list]');
+ let autoBusy=false;
+ const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
+ const statusNames={ready:'Concluído',queued:'Na fila',running:'Em execução',failed:'Falhou'};
+ const showAuto=t=>{if(autoList)autoList.textContent=t};
+ async function fetchAuto(){
+  if(autoBusy||busy||!autoList)return;autoBusy=true;autoButton.disabled=true;
+  showAuto('Consultando cópias privadas...');
+  try{
+   const jobs=await rpc('yespark_auto_backup_status');
+   requireAdmin();if(!Array.isArray(jobs))fail('Resposta de backup inválida.');
+   autoList.replaceChildren();
+   if(!jobs.length){showAuto('Ainda não há cópias automáticas.');return}
+   for(const j of jobs){
+    const row=document.createElement('div');row.className='admin-row';
+    const line=document.createElement('p'),date=new Date(j.completed_at||j.created_at);
+    line.textContent=(Number.isNaN(date.getTime())?'Data indisponível':date.toLocaleString('pt-BR'))+' — '+(statusNames[j.status]||'Indisponível')+(j.status==='ready'?' · '+Number(j.media_count||0)+' imagens':'');
+    row.appendChild(line);
+    if(j.status==='ready'&&uuid(j.id)){
+     const button=document.createElement('button');button.type='button';button.className='btn outline';button.textContent='Baixar ZIP';
+     button.addEventListener('click',async()=>{
+      if(busy||autoBusy)return;autoBusy=true;button.disabled=true;autoButton.disabled=true;
+      try{
+       const {data,error}=await requireAdmin().storage.from('yespark-backups').download(j.id+'.zip');
+       if(error||!data)fail('Não foi possível baixar a cópia.');
+       await readArchive(data,ctx.base());requireAdmin();
+       const url=URL.createObjectURL(data),a=document.createElement('a');
+       a.href=url;a.download='yespark-auto-'+date.toISOString().slice(0,19).replace(/:/g,'-')+'.zip';
+       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+       say('Cópia automática baixada e validada. Guarde-a fora do Supabase.');
+      }catch(e){say(e?.message||'Falha ao baixar cópia.')}
+      finally{autoBusy=false;button.disabled=false;autoButton.disabled=false}
+     });row.appendChild(button);
+    }
+    autoList.appendChild(row);
+   }
+  }catch(e){showAuto(e?.message||'Não foi possível consultar os backups.')}
+  finally{autoBusy=false;autoButton.disabled=false}
+ }
+ if(autoButton&&autoList)autoButton.addEventListener('click',fetchAuto);
  panel.querySelector('[data-backup-export]').addEventListener('click',()=>run('export'));
  panel.querySelector('[data-backup-verify]').addEventListener('click',()=>run('verify'));
  panel.querySelector('[data-backup-restore]').addEventListener('click',()=>run('restore'));
