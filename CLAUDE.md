@@ -36,3 +36,4 @@ Os testes pesados rodam só no GitHub, quando o PR mexe nas pastas deles:
 - PR em português simples, seguindo o modelo em `.github/pull_request_template.md`.
 - Tela mexida: testar em 375px de largura antes de entregar. O Rogério confere no iPhone.
 - Regras da revisão automática: `REVIEW.md`.
+- **Arquivos sensíveis:** `.github/` (workflows, modelo de PR), `REVIEW.md` ou `CLAUDE.md`. Mexer neles é sempre risco vermelho e precisa estar dito no PR. Não altere esses arquivos junto com outra mudança: vai num PR separado, só pra isso.

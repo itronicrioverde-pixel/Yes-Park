@@ -5,8 +5,11 @@
 # Precisa do segredo CLAUDE_CODE_OAUTH_TOKEN no repositório
 # (Settings > Secrets and variables > Actions). Sem ele, o revisor só avisa e pula.
 name: Revisor
+# Gatilho pull_request (não pull_request_target): o GitHub bloqueia pull_request_target
+# em repositório público por padrão, e o revisor nem começava (startup_failure).
+# PR de fork já fica de fora pelo "if" abaixo e não recebe segredos.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:

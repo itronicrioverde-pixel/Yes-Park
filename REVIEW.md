@@ -1,8 +1,14 @@
-# Regras do revisor (v1)
+# Regras do revisor (v2)
 
 Regras que o revisor automático segue em todo PR deste repositório. Escrever **sempre em português simples**: quem lê é o Rogério, que não é programador.
 
 **Modo sombra:** o revisor só comenta. Quem aprova e junta na `main` é o Rogério. O revisor nunca aprova, nunca pede mudança formal, nunca mexe no código.
+
+## Arquivos sensíveis (sempre vermelho)
+PR que mexe em `.github/` (workflows, modelo de PR), `REVIEW.md` ou `CLAUDE.md` mexe no próprio porteiro ou no próprio revisor. Nesse caso:
+- Risco é **vermelho**, não importa o tamanho da mudança.
+- O relatório começa com: **"⚠️ Este PR mexe no porteiro ou no revisor. Rogério confere à mão antes de juntar."**
+- Dizer em linguagem simples o que muda em cada um desses arquivos, e se alguma regra, teste ou proteção ficou mais fraca.
 
 ## O que ler (só isso)
 1. O que o PR mudou (`gh pr diff`) e a descrição do PR (`gh pr view`).
@@ -55,7 +61,7 @@ Estilo, formatação, nome de variável, "poderia ficar mais limpo", micro-otimi
 **Nível de risco:** 🟢 verde / 🟡 amarelo / 🔴 vermelho
 - verde: texto, cor, tela sem dado
 - amarelo: formulário, cadastro, gravação de dados
-- vermelho: login, permissão, regras do banco, apagar dados, backup/restauração, migração, chaves
+- vermelho: login, permissão, regras do banco, apagar dados, backup/restauração, migração, chaves, e qualquer arquivo sensível (`.github/`, `REVIEW.md`, `CLAUDE.md`)
 
 ### Achados
 **[grave | médio] Título curto**
