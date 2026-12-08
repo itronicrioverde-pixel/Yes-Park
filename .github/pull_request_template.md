@@ -10,6 +10,10 @@
 - [ ] 🟡 Amarelo: formulário, cadastro, gravação de dados
 - [ ] 🔴 Vermelho: login, permissão, regras do banco, apagar dados, backup/restauração, migração, chaves
 
+**Mexe em arquivo sensível?** (`.github/`, `REVIEW.md`, `CLAUDE.md`)
+- [ ] Não
+- [ ] Sim → é vermelho. Rogério: na aba *Files changed*, confira os nomes dos arquivos e leia o que o revisor disse antes de juntar.
+
 ## Como foi testado
 <!-- Quais testes rodaram e passaram. Teste com dados fictícios, nunca no banco real. -->
 - [ ] `node tests/auth.test.mjs`
